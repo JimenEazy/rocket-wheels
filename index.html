@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Rocket Wheels</title>
+<meta name="theme-color" content="#13808c">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Lilita+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-s="home">
+<canvas id="c"></canvas>
+<div class="hud">
+  <button class="btn" id="bHome" data-show="garage track tracks" aria-label="Home"></button>
+  <div class="jar" id="jar"><span class="coin"></span><span id="jarNum">0</span><div class="bar"><i id="jarFill"></i></div><canvas id="goalCv" aria-label="Saving for"></canvas></div>
+  <div class="sp"></div>
+  <div id="tries" data-show="track"></div>
+  <button class="btn" id="bRestart" data-show="track" aria-label="Try again"></button>
+  <button class="btn" id="bLights" data-show="home garage" aria-label="Lights"></button>
+</div>
+<div class="prog" id="prog" data-show="track"></div>
+<div class="nav" data-show="home"><button class="btn big" id="bGarage" aria-label="Garage"></button><button class="btn big" id="bTrack" aria-label="Tracks" style="background:#3ddc84"></button></div>
+<button class="btn big" id="bDrive" data-show="garage" aria-label="Drive"></button>
+<div class="stats" id="stats" data-show="garage"></div>
+<div class="panel" data-show="garage"><div class="tabs" id="tabs"></div><div class="opts" id="opts"></div></div>
+<div class="tracks" data-show="tracks"><div class="tgrid" id="tgrid"></div></div>
+<button class="pedal" id="pBrake" data-show="track" aria-label="Brake or front flip"></button>
+<button class="pedal" id="pBoost" data-show="track" aria-label="Boost"><span id="fuel"><i></i></span></button>
+<button class="pedal" id="pGas" data-show="track" aria-label="Gas or back flip"></button>
+<div id="toast"></div>
+<div id="chip" data-show="home">Tap the garage, the dog or the race gate</div>
+<div class="pop" id="pop"><div class="card"><h2>Jar full!</h2><canvas id="popCv"></canvas><div class="row"><button class="btn big" id="getIt" style="background:#2bb673" aria-label="Get it"></button></div></div></div>
+<div class="pop" id="fin"><div class="card"><h2>Finish!</h2><div class="stars" id="stars"></div><div class="row"><span class="coin"></span><span id="finCoins">+0</span></div><div class="row"><button class="btn big" id="finHome" aria-label="Home"></button><button class="btn big" id="finAgain" style="background:#ff8a3d" aria-label="Race again"></button><button class="btn big" id="finNext" style="background:#3ddc84" aria-label="Next track"></button></div></div></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
