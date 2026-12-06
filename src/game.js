@@ -1,6 +1,9 @@
 // Rocket Wheels: game code (ported from the demo; see docs/DESIGN.md)
+import {initAudio,setMuted,sfx,engine,setBoost} from './audio.js';
 const $=q=>document.querySelector(q),PI=Math.PI;
 const IC={
+sound:'<svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+mute:'<svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path d="M16 9l6 6m0-6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
 home:'<svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z" fill="currentColor"/></svg>',
 bulb:'<svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V18h8v-3.3A7 7 0 0 0 12 2zM9 20h6v2H9z" fill="currentColor"/></svg>',
 flag:'<svg viewBox="0 0 24 24"><path d="M5 2h2v20H5zM8 3h12l-3 4.5L20 12H8z" fill="currentColor"/></svg>',
@@ -54,7 +57,7 @@ function phys(c){const B=BASE[c.type],T=TIRE[c.tires],E=ENG[c.engine],Bo=BOOST[c
  return{max:820*B.spd*E.spd*T.spd,acc:540*B.acc*E.acc*T.acc,boostP:Bo.p,fuel:Bo.f,spin:3*B.spin*WING[c.wings],land:.95*B.land*T.land,bounce:B.bounce+T.bounce,r:VT[c.type].r*T.r}}
 const DEF={type:'car',paint:'#e63946',decal:'stripes',rim:'#c9d1d9',tires:'street',engine:'stock',boost:'small',wings:'none',glow:'none'};
 const costOf=gl=>gl?(CAT[gl[0]].find(o=>o.v===gl[1])||{c:0}).c:0;
-let st={coins:12,owned:{},cfg:{...DEF},goal:['wings','spoiler'],tummy:2,treats:3,night:false,stars:{}};
+let st={coins:12,owned:{},cfg:{...DEF},goal:['wings','spoiler'],tummy:2,treats:3,night:false,stars:{},muted:false};
 try{const s=JSON.parse(localStorage.getItem('rocket-wheels-v2'));if(s&&s.cfg)st=Object.assign(st,s);
  else{const o=JSON.parse(localStorage.getItem('garage-preview'));if(o&&o.owned){st.coins=o.coins||0;for(const k in o.owned){const[a,b]=k.split(':');const nk=(a==='wheel'?'rim':a);if(CAT[nk]&&CAT[nk].some(x=>x.v===b))st.owned[nk+':'+b]=1;else if(a==='boost')st.coins+=b==='#2ad4ff'?70:90}if(o.cfg){['paint','glow'].forEach(k=>{if(o.cfg[k])st.cfg[k]=o.cfg[k]});if(o.cfg.wheel)st.cfg.rim=o.cfg.wheel;if(o.cfg.type)st.cfg.type=o.cfg.type}}}}catch(e){}
 st.cfg=Object.assign({},DEF,st.cfg);
@@ -127,7 +130,7 @@ const goalCfg=()=>st.goal?Object.assign({},st.cfg,{[st.goal[0]]:st.goal[1]}):st.
 function updJar(){const c=costOf(st.goal),f=st.goal?Math.min(1,st.coins/c):1;$('#jarFill').style.width=f*100+'%';$('#jarNum').textContent=st.coins;paintPreview($('#goalCv'),goalCfg(),st.goal&&st.goal[0]==='rim');if(scene==='garage')renderStats();if(st.goal&&f>=1&&!popOpen)setTimeout(showUnlock,500)}
 function nextGoal(){let best=null;for(const k in CAT)for(const o of CAT[k])if(!owned(k,o)&&(!best||o.c<best[2]))best=[k,o.v,o.c];st.goal=best?[best[0],best[1]]:null}
 function showUnlock(){if(popOpen||!st.goal||st.coins<costOf(st.goal)||scene==='track'&&R.state!=='done')return;popOpen=true;$('#pop').classList.add('open');requestAnimationFrame(()=>paintPreview($('#popCv'),goalCfg(),st.goal[0]==='rim'))}
-$('#getIt').onclick=()=>{const [k,v]=st.goal;st.coins-=costOf(st.goal);st.owned[k+':'+v]=1;st.cfg[k]=v;nextGoal();save();$('#pop').classList.remove('open');popOpen=false;confetti();toast(IC.star+'New!');updJar();if(scene==='garage')renderOpts()};
+$('#getIt').onclick=()=>{const [k,v]=st.goal;st.coins-=costOf(st.goal);st.owned[k+':'+v]=1;st.cfg[k]=v;nextGoal();save();$('#pop').classList.remove('open');popOpen=false;confetti();sfx.unlock();toast(IC.star+'New!');updJar();if(scene==='garage')renderOpts()};
 function addCoins(n){st.coins+=n;save();updJar();const j=$('#jar');j.classList.remove('bump');void j.offsetWidth;j.classList.add('bump')}
 function toast(h){const t=$('#toast');t.innerHTML=h;t.classList.remove('show');void t.offsetWidth;t.classList.add('show')}
 
@@ -242,18 +245,18 @@ function drawHome(t){
  drawParts(false);g.setTransform(DPR,0,0,DPR,0,0);drawParts(true)}
 function feed(){
  if(dog.full>0||dog.shake>0)return;
- if(st.tummy>=4){dog.full=3;toast('Too full!')}
- else if(st.treats<=0){dog.shake=1;toast('No treats yet')}
- else{st.tummy++;st.treats--;dog.vy=-520;dog.happy=6;for(let i=0;i<10;i++)P.push({k:'heart',x:650,y:690,vx:(Math.random()-.5)*260,vy:-200-Math.random()*250,gr:-60,life:1.6,rot:(Math.random()-.5)*.6});save()}}
+ if(st.tummy>=4){dog.full=3;sfx.whine();toast('Too full!')}
+ else if(st.treats<=0){dog.shake=1;sfx.nope();toast('No treats yet')}
+ else{st.tummy++;st.treats--;sfx.bark();dog.vy=-520;dog.happy=6;for(let i=0;i<10;i++)P.push({k:'heart',x:650,y:690,vx:(Math.random()-.5)*260,vy:-200-Math.random()*250,gr:-60,life:1.6,rot:(Math.random()-.5)*.6});save()}}
 cv.addEventListener('pointerdown',e=>{if(scene!=='home'||popOpen)return;const x=(e.clientX-HM.ox)/HM.s,y=(e.clientY-HM.oy)/HM.s;
- if(x>740&&x<1220&&y>400&&y<780)go('garage');else if(x>1280&&x<1580&&y>460&&y<780)go('tracks');else if(x>540&&x<760&&y>560&&y<790)feed()});
+ if(x>740&&x<1220&&y>400&&y<780){sfx.tap();go('garage')}else if(x>1280&&x<1580&&y>460&&y<780){sfx.tap();go('tracks')}else if(x>540&&x<760&&y>560&&y<790)feed()});
 
 /* ---------- TRACK PICKER ---------- */
 function renderTracks(){
  $('#tgrid').innerHTML=WORLDS.map((w,i)=>{const ok=unlocked(i),n=st.stars[w.id]||0;return`<button class="tcard${ok?'':' locked'}" data-i="${i}" aria-label="${w.id}"><canvas></canvas>${ok?(i===4?`<span class="big">${IC.dice}</span>`:''):`<span class="big">${IC.lock}</span>`}<div class="ts">${[0,1,2].map(k=>`<span class="${k<n?'on':''}">${IC.bigstar}</span>`).join('')}</div></button>`}).join('');
  $('#tgrid').querySelectorAll('canvas').forEach((cn,i)=>{const b=cn.getBoundingClientRect(),w=b.width,hh=b.height;if(!w)return;cn.width=w*DPR;cn.height=hh*DPR;const c=cn.getContext('2d'),T=TRACKS[i]||TRACKS[1],th=i===4?THEMES.night:T.theme,k=hh/900;
   c.setTransform(DPR*k,0,0,DPR*k,0,0);backdrop(th,0,w/k,0,900,0,0,c);const sx=T.fin/(w/k);c.scale(1/sx,1);c.translate(0,-60);groundBands(th,0,T.fin,1200,x=>hk(T.kp,x),c,T.fin/90)})}
-$('#tgrid').addEventListener('click',e=>{const b=e.target.closest('.tcard');if(!b)return;const i=+b.dataset.i;if(!unlocked(i)){b.animate([{transform:'translateX(-8px)'},{transform:'translateX(8px)'},{transform:'none'}],{duration:250});return}startTrack(i)});
+$('#tgrid').addEventListener('click',e=>{const b=e.target.closest('.tcard');if(!b)return;const i=+b.dataset.i;if(!unlocked(i)){sfx.nope();b.animate([{transform:'translateX(-8px)'},{transform:'translateX(8px)'},{transform:'none'}],{duration:250});return}startTrack(i)});
 function startTrack(i){TI=i;if(i===4){const th=['desert','canyon','snow','night'][Math.random()*4|0];TRK=genTrack({theme:th,seed:Date.now()%1e9,recipe:null})}else TRK=TRACKS[i];go('track')}
 
 /* ---------- GARAGE ---------- */
@@ -272,7 +275,7 @@ function renderOpts(){
  box.querySelectorAll('canvas').forEach(c=>{const o=CAT[tab][+c.dataset.i];paintPreview(c,Object.assign({},st.cfg,{[tab]:o.v}),tab==='rim')})}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;tab=b.dataset.t;renderTabs();renderOpts()});
 $('#opts').addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b)return;const o=CAT[tab][+b.dataset.i];
- if(owned(tab,o)){st.cfg[tab]=o.v;if(tab==='boost')boostShow=1.2;if(tab==='engine')revShow=1.2}else{st.goal=[tab,o.v];toast(IC.star+'New goal!');const j=$('#jar');j.classList.remove('bump');void j.offsetWidth;j.classList.add('bump')}
+ if(owned(tab,o)){st.cfg[tab]=o.v;if(tab==='boost')boostShow=1.2;if(tab==='engine')revShow=1.2}else{st.goal=[tab,o.v];sfx.goal();toast(IC.star+'New goal!');const j=$('#jar');j.classList.remove('bump');void j.offsetWidth;j.classList.add('bump')}
  save();updJar();renderOpts();renderStats()});
 let boostShow=0,revShow=0;
 function drawGarage(t){
@@ -294,12 +297,12 @@ function updTries(){$('#tries').innerHTML=[0,1,2].map(i=>`<span class="${i<R.tri
 function buildProg(){$('#prog').innerHTML=TRK.cp.slice(1).map(x=>`<b style="left:${x/TRK.fin*100}%"></b>`).join('')+'<b class="fin" style="left:calc(100% - 6px)"></b><em id="pm"></em>'}
 function spawn(){Object.assign(R,{x:TRK.cp[R.cp],s:0,vx:0,vy:0,av:0,gr:true,state:'drive',air:0,spin:0,fuel:1,sus:0,susV:0});R.y=h(R.x);R.ang=slope(R.x);TRK.pads.forEach(p=>p.used=false);TRK.crates.forEach(c=>{if(c.x>R.x)c.alive=true});updTries()}
 function resetRun(){R.ph=phys(st.cfg);Object.assign(R,{cp:0,tries:0,earned:0,crashes:0,combo:0});TRK.coins.forEach(c=>c.got=false);spawn();R.camX=R.x-400;R.camY=R.y-560}
-function crash(why){R.state='crash';R.ct=0;R.tries++;R.crashes++;R.combo=0;updTries();if(R.gr){R.vx=R.s*Math.cos(R.ang);R.vy=R.s*Math.sin(R.ang)}R.av=(R.av>=0?1:-1)*7;
+function crash(why){why==='pit'?sfx.splash():sfx.crash();R.state='crash';R.ct=0;R.tries++;R.crashes++;R.combo=0;updTries();if(R.gr){R.vx=R.s*Math.cos(R.ang);R.vy=R.s*Math.sin(R.ang)}R.av=(R.av>=0?1:-1)*7;
  if(why==='pit')for(let i=0;i<30;i++)P.push({x:R.x,y:R.y,vx:(Math.random()-.5)*500,vy:-Math.random()*700,gr:G,life:1.2,col:TRK.theme.pit,s:10});
  for(let i=0;i<26;i++)P.push({x:R.x,y:R.y-40,vx:R.vx*.4+(Math.random()-.5)*600,vy:-Math.random()*600,gr:G,life:1.3,col:i%3?st.cfg.paint:TRK.theme.bands[1],s:8+Math.random()*8,vr:10});
  [-1,1].forEach(d=>P.push({k:'wheel',r:R.ph.r,x:R.x+d*50,y:R.y-30,vx:R.vx*.6+d*200,vy:-500-Math.random()*300,gr:G,life:1.5,vr:12*d}))}
 function finish(){R.state='done';const n=R.crashes<=1?3:R.crashes<=4?2:1,id=WORLDS[TI].id;st.stars[id]=Math.max(st.stars[id]||0,n);save();
- $('#stars').innerHTML=[0,1,2].map(i=>`<span class="${i<n?'on':''}">${IC.bigstar}</span>`).join('');$('#finCoins').textContent='+'+(R.earned+20);addCoins(20);confetti();
+ $('#stars').innerHTML=[0,1,2].map(i=>`<span class="${i<n?'on':''}">${IC.bigstar}</span>`).join('');sfx.finish();$('#finCoins').textContent='+'+(R.earned+20);addCoins(20);confetti();
  $('#finNext').style.display=TI<3&&unlocked(TI+1)?'flex':'none';setTimeout(()=>$('#fin').classList.add('open'),700)}
 function scoreLanding(perfect){
  const n=Math.floor((Math.abs(R.spin)+.9)/(2*PI)),parts=[];let pts=0;
@@ -307,13 +310,13 @@ function scoreLanding(perfect){
  if(R.air>1.1){parts.push('Big Air');pts+=Math.floor(R.air*2)}
  if(perfect&&R.air>.5){parts.push('Perfect');pts+=3}
  if(!parts.length)return;R.combo++;const mult=Math.min(4,1+Math.floor((R.combo-1)/2));pts*=mult;R.earned+=pts;addCoins(pts);
- toast((n?(R.spin<0?IC.ccw:IC.cw):IC.star)+`<span>${parts.join(' + ')}${mult>1?' x'+mult:''} +${pts}</span>`)}
-function tramp(){for(const tp of TRK.tramps)if(Math.abs(R.x-tp.x)<75){const v=R.gr?R.s*Math.cos(R.ang):R.vx;R.gr=false;R.vx=Math.max(420,v);R.vy=-1350;R.y=h(R.x)-4;R.air=0;R.spin=0;R.av=0;tp.k=1;return true}return false}
+ sfx.trick(n);toast((n?(R.spin<0?IC.ccw:IC.cw):IC.star)+`<span>${parts.join(' + ')}${mult>1?' x'+mult:''} +${pts}</span>`)}
+function tramp(){for(const tp of TRK.tramps)if(Math.abs(R.x-tp.x)<75){const v=R.gr?R.s*Math.cos(R.ang):R.vx;R.gr=false;R.vx=Math.max(420,v);R.vy=-1350;R.y=h(R.x)-4;R.air=0;R.spin=0;R.av=0;tp.k=1;sfx.boing();return true}return false}
 function updTrack(dt){
  const ph=R.ph;R.susV+=(-200*R.sus-16*R.susV)*dt;R.sus+=R.susV*dt;
  for(const tp of TRK.tramps)tp.k=Math.max(0,tp.k-dt*2);
  if(R.state==='crash'){R.vy+=G*dt;R.x+=R.vx*dt;R.y+=R.vy*dt;R.ang+=R.av*dt;const gh=h(R.x);if(R.y>gh){R.y=gh;R.vy*=-.35;R.vx*=.7;R.av*=.6}
-  if((R.ct+=dt)>1.6){if(R.tries>=3&&R.cp<TRK.cp.length-1){R.cp++;R.tries=0;toast(IC.go+'Keep going!')}spawn()}}
+  if((R.ct+=dt)>1.6){if(R.tries>=3&&R.cp<TRK.cp.length-1){R.cp++;R.tries=0;sfx.keepGoing();toast(IC.go+'Keep going!')}spawn()}}
  else if(R.state==='drive'){
   const b=keys.boost&&R.fuel>0;R.boosting=b;
   if(b)R.fuel=Math.max(0,R.fuel-dt*.4/ph.fuel);else if(R.gr)R.fuel=Math.min(1,R.fuel+dt*.2);
@@ -323,7 +326,7 @@ function updTrack(dt){
    if(ny<gh-3&&R.s>160){R.gr=false;R.vx=R.s*Math.cos(a);R.vy=R.s*Math.sin(a);R.y=ny;R.av=0;R.air=0;R.spin=0}else R.y=gh;
    if(R.x<20){R.x=20;R.s=0}
    if(R.gr)tramp();
-   for(const p of TRK.pads)if(!p.used&&Math.abs(R.x-p.x)<90){p.used=true;R.s+=520;for(let i=0;i<14;i++)P.push({x:R.x,y:R.y-10,vx:-200-Math.random()*300,vy:-Math.random()*200,life:.6,col:'#ffd23f',s:8})}
+   for(const p of TRK.pads)if(!p.used&&Math.abs(R.x-p.x)<90){p.used=true;R.s+=520;sfx.zoom();for(let i=0;i<14;i++)P.push({x:R.x,y:R.y-10,vx:-200-Math.random()*300,vy:-Math.random()*200,life:.6,col:'#ffd23f',s:8})}
    if(keys.gas&&Math.abs(R.s)>60&&Math.random()<.6)P.push({x:R.x-70*Math.cos(a),y:R.y-4,vx:-R.s*.25+(Math.random()-.5)*80,vy:-Math.random()*220,gr:900,life:.7,col:TRK.theme.bands[Math.random()*3|0],s:6+Math.random()*6});
    R.rot+=R.s*dt/ph.r}
   else{const px=R.x;R.vy+=G*dt;if(b){R.vx+=Math.cos(R.ang)*ph.boostP*dt;R.vy+=Math.sin(R.ang)*ph.boostP*dt}R.x+=R.vx*dt;R.y+=R.vy*dt;
@@ -334,14 +337,14 @@ function updTrack(dt){
    if(R.y>=gh){const a=slope(R.x),diff=Math.abs(wrap(R.ang-a)),wall=gh<h(px)-60&&R.y-gh>20;
     if(!wall&&tramp()){}
     else if(wall||diff>ph.land){R.y=gh;crash()}
-    else{const imp=-R.vx*Math.sin(a)+R.vy*Math.cos(a);R.y=gh;R.gr=true;R.s=Math.max(0,R.vx*Math.cos(a)+R.vy*Math.sin(a));R.ang=a;R.av=0;R.susV+=imp*.03*(1+ph.bounce*2);
+    else{const imp=-R.vx*Math.sin(a)+R.vy*Math.cos(a);R.y=gh;R.gr=true;R.s=Math.max(0,R.vx*Math.cos(a)+R.vy*Math.sin(a));R.ang=a;R.av=0;R.susV+=imp*.03*(1+ph.bounce*2);sfx.land(imp/1600);
      scoreLanding(diff<.15);if(diff<.15&&R.air>.5)R.s+=120;
      if(ph.bounce>.25&&imp>650){R.gr=false;R.vx=R.s*Math.cos(a);R.vy=-imp*ph.bounce*.55;R.y=gh-3}R.air=0;R.spin=0}}}
   for(const p of TRK.pits)if(R.x>p[0]&&R.x<p[1]&&R.y>p[2]+170){crash('pit');break}
-  if(R.state==='drive')for(const c of TRK.crates)if(c.alive&&Math.abs(R.x-c.x)<72&&R.y>h(c.x)-56*c.n+10){c.alive=false;if(R.gr)R.s*=.85;else R.vx*=.85;R.earned+=c.n;addCoins(c.n);for(let i=0;i<10*c.n;i++)P.push({x:c.x,y:h(c.x)-28*c.n,vx:R.s*.3+(Math.random()-.5)*500,vy:-200-Math.random()*500,gr:G,life:1.1,col:i%2?'#c8873e':'#8a5a2b',s:10+Math.random()*10,vr:9})}
+  if(R.state==='drive')for(const c of TRK.crates)if(c.alive&&Math.abs(R.x-c.x)<72&&R.y>h(c.x)-56*c.n+10){c.alive=false;sfx.smash();if(R.gr)R.s*=.85;else R.vx*=.85;R.earned+=c.n;addCoins(c.n);for(let i=0;i<10*c.n;i++)P.push({x:c.x,y:h(c.x)-28*c.n,vx:R.s*.3+(Math.random()-.5)*500,vy:-200-Math.random()*500,gr:G,life:1.1,col:i%2?'#c8873e':'#8a5a2b',s:10+Math.random()*10,vr:9})}
   const cx=R.x+Math.sin(R.ang)*40,cy=R.y-Math.cos(R.ang)*40;
-  for(const c of TRK.coins)if(!c.got&&Math.hypot(c.x-cx,c.y-cy)<70){c.got=true;R.earned++;addCoins(1);for(let i=0;i<6;i++)P.push({x:c.x,y:c.y,vx:(Math.random()-.5)*300,vy:(Math.random()-.5)*300,life:.5,col:'#ffd23f',s:7})}
-  while(R.cp<TRK.cp.length-1&&R.x>TRK.cp[R.cp+1]){R.cp++;R.tries=0;updTries();toast(IC.flag+'Checkpoint!')}
+  for(const c of TRK.coins)if(!c.got&&Math.hypot(c.x-cx,c.y-cy)<70){c.got=true;R.earned++;sfx.coin();addCoins(1);for(let i=0;i<6;i++)P.push({x:c.x,y:c.y,vx:(Math.random()-.5)*300,vy:(Math.random()-.5)*300,life:.5,col:'#ffd23f',s:7})}
+  while(R.cp<TRK.cp.length-1&&R.x>TRK.cp[R.cp+1]){R.cp++;R.tries=0;updTries();sfx.checkpoint();toast(IC.flag+'Checkpoint!')}
   if(R.x>TRK.fin&&R.state==='drive')finish()}
  const air=R.state==='drive'&&!R.gr;if(air!==lastAir){lastAir=air;$('#pGas').innerHTML=air?IC.ccw:IC.go;$('#pBrake').innerHTML=air?IC.cw:IC.back;$('#pGas').classList.toggle('air',air);$('#pBrake').classList.toggle('air',air)}
  const s=Math.min(H/900,W/1150),vw=W/s;R.camX+=(R.x-vw*.33-R.camX)*Math.min(1,dt*6);R.camY+=(R.y-560-R.camY)*Math.min(1,dt*3);
@@ -377,7 +380,10 @@ function go(sc){scene=sc;document.body.dataset.s=sc;P=P.filter(p=>p.scr);keys.ga
  $('#bLights').classList.toggle('on',st.night);updJar()}
 $('#bHome').onclick=$('#finHome').onclick=()=>go('home');$('#bGarage').onclick=()=>go('garage');$('#bTrack').onclick=$('#bDrive').onclick=()=>go('tracks');
 $('#finAgain').onclick=()=>startTrack(TI);$('#finNext').onclick=()=>startTrack(TI+1);
-$('#bRestart').onclick=()=>{if(R.state==='drive'){R.tries++;R.combo=0;if(R.tries>=3&&R.cp<TRK.cp.length-1){R.cp++;R.tries=0;toast(IC.go+'Keep going!')}spawn()}};
+$('#bRestart').onclick=()=>{if(R.state==='drive'){R.tries++;R.combo=0;if(R.tries>=3&&R.cp<TRK.cp.length-1){R.cp++;R.tries=0;sfx.keepGoing();toast(IC.go+'Keep going!')}spawn()}};
+const sndIcon=()=>{$('#bSound').innerHTML=st.muted?IC.mute:IC.sound;$('#bSound').classList.toggle('on',!st.muted)};setMuted(st.muted);sndIcon();
+$('#bSound').onclick=()=>{st.muted=!st.muted;setMuted(st.muted);sndIcon();save()};
+document.addEventListener('pointerdown',e=>{initAudio();if(e.target.closest('.btn,.tab,.opt,.tcard'))sfx.tap()},true);
 $('#bLights').onclick=()=>{st.night=!st.night;$('#bLights').classList.toggle('on',st.night);save()};
 addEventListener('resize',()=>{if(scene==='tracks')renderTracks();if(scene==='garage')renderOpts()});
 let last=performance.now(),T=0;
@@ -386,6 +392,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
   dog.vy+=1600*dt;dog.y=Math.min(0,dog.y+dog.vy*dt);if(dog.y===0)dog.vy=0;dog.happy=Math.max(0,dog.happy-dt);dog.full=Math.max(0,dog.full-dt);dog.shake=Math.max(0,dog.shake-dt);boostShow=Math.max(0,boostShow-dt);revShow=Math.max(0,revShow-dt);
   if((tummyT+=dt)>25){tummyT=0;st.tummy=Math.max(0,st.tummy-1);save()}if(st.treats<3&&(treatT+=dt)>40){treatT=0;st.treats++;save()}
   if(scene==='track'&&R.state!=='done')updTrack(dt)}
+ {const drv=scene==='track'&&R.state==='drive'&&!popOpen;engine.set(drv||scene==='garage'&&(revShow>0||tab==='engine'),drv?(R.gr?R.s:Math.hypot(R.vx,R.vy))/R.ph.max:.25,drv?keys.gas:revShow>0,st.cfg.engine);setBoost(drv&&R.boosting,{small:'orange',big:'blue',mega:'purple'}[st.cfg.boost])}
  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
  if(scene==='home'||scene==='tracks')drawHome(T);else if(scene==='garage')drawGarage(T);else drawTrack(T);
  requestAnimationFrame(frame)}

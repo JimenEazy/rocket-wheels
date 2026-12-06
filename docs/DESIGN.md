@@ -78,7 +78,7 @@ Stars: 3 for 0–1 crashes, 2 for 2–4, 1 for more.
 - The demo game moved into this project, built with Vite, installable on the tablet (home-screen icon, full screen, offline, auto-update), saves kept on the device.
 
 ### v0.2: feel
-- Sound: engine that revs with speed and engine level, boost whoosh, crash crunch, coin ding, cheers, dog barks. Mute button.
+- ✅ Sound (`src/audio.js`, all generated live, no files): engine that revs with speed and has a voice per engine part (turbo whines), boost whoosh by booster size, crash crunch, splash, crate smash, trampoline boing, boost-pad zoom, landing thump, coin ding, trick jingles that grow with doubles and triples, checkpoint chime, finish fanfare, unlock sparkle, dog bark and whimper, button taps. Mute button (saved).
 - Voice prompts for the no-reading rule.
 - Slow-motion replay of the best jump.
 
