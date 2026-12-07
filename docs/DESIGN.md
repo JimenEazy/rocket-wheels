@@ -58,7 +58,9 @@ Stars: 3 for 0–1 crashes, 2 for 2–4, 1 for more.
 ## Controls
 
 - **On the ground:** gas (right, green), brake/reverse (left, red), boost (orange, with fuel bar).
-- **In the air:** gas and brake turn purple with spin arrows. Gas spins backwards (backflip), brake spins forwards (frontflip). Letting go lets the car settle toward its flight path.
+- **In the air:** gas and brake turn purple with spin arrows. Gas spins backwards (backflip), brake spins forwards (frontflip). A pedal held down since take-off does not spin: he lets go and presses again to flip, so just holding gas is safe. Letting go lets the car settle.
+- **Crashes:** only when the driver's helmet hits the ground (landing on the roof), the car is stuck upside down, or it falls into a pit. Hard landings on the wheels are fine.
+- **Never stuck:** if the car is beached (say, on a crate) with gas held, it hops forward after 1.5 s. Smashed crates break apart a moment after the hit.
 - **Restart** (top right) respawns at the last checkpoint and counts as a try.
 
 ## Scoring and the savings jar
@@ -83,8 +85,9 @@ Stars: 3 for 0–1 crashes, 2 for 2–4, 1 for more.
 - Slow-motion replay of the best jump.
 
 ### v0.3: real physics
-- Replace the single-point car with a two-wheel body on springs (planck.js or Matter.js): wheelies, rolling over bumps, landing on one wheel.
-- Detachable parts on hard crashes (BeamNG flavour).
+- ✅ planck.js (`src/physics.js`): body plus two sprung wheels with motors; real ramps, launches, wheelies, landing on one wheel; crates are real boxes; wheels fly off on a crash. Gravity is about 2× Earth for big, floaty jumps. Fixes "glued to the road" and "drops off the end of the ramp and slams".
+- ✅ Tested with a robot driver (`?debug` in the address exposes `window.__rw`): every track finishes with gas held the whole way; the starter car can backflip off the mega ramp; buggy + big wing pulls doubles.
+- Next: detachable body parts on hard crashes (BeamNG flavour).
 
 ### v0.4: more to build
 - Several saved cars in the garage (park, pick, rename with a sticker).
@@ -103,3 +106,4 @@ Stars: 3 for 0–1 crashes, 2 for 2–4, 1 for more.
 Add notes here (date, what he did, what he asked for). They decide what's next.
 
 - 2026-12-06: Loved the first demo; asked for backflips, more options, less repetition, upgrades that matter. All went into the second demo.
+- 2026-12-06: Parent: physics felt bad (car glued to the road, dropped off the end of ramps and slammed). Rebuilt on real physics (v0.3). Watch whether it now feels too easy; harder tracks can come next.

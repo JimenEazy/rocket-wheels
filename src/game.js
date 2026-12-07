@@ -1,5 +1,6 @@
 // Rocket Wheels: game code (ported from the demo; see docs/DESIGN.md)
 import {initAudio,setMuted,sfx,engine,setBoost} from './audio.js';
+import {S,fromP,pl,createWorld,createCar,destroyCar,breakCar,resetCrates,updateCrates,wheelTouching} from './physics.js';
 const $=q=>document.querySelector(q),PI=Math.PI;
 const IC={
 sound:'<svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -47,7 +48,7 @@ const CAT={
  wings:[{v:'none',c:0},{v:'spoiler',c:40},{v:'fins',c:80},{v:'bigwing',c:150}],
  glow:[{v:'none',c:0},{v:'#2ad4ff',c:30},{v:'#ff3dd2',c:30},{v:'#3dff8a',c:30}]};
 const LEVELED=['tires','engine','boost','wings'];
-const BASE={car:{spd:1,acc:1,spin:1,land:1,bounce:.08},buggy:{spd:.94,acc:1.1,spin:1.3,land:1.05,bounce:.18},truck:{spd:.88,acc:.95,spin:.8,land:1.25,bounce:.3},rocket:{spd:1.22,acc:1.2,spin:1.05,land:.95,bounce:.05}};
+const BASE={car:{spd:1,acc:1,spin:1,land:1,bounce:.08},buggy:{spd:.94,acc:1.1,spin:1.3,land:1.05,bounce:.18},truck:{spd:1,acc:1.15,spin:.8,land:1.25,bounce:.3},rocket:{spd:1.22,acc:1.2,spin:1.05,land:.95,bounce:.05}};
 const TIRE={street:{r:1,land:1,spd:1.04,acc:1,bounce:0},offroad:{r:1.12,land:1.15,spd:1,acc:1.1,bounce:.1},monster:{r:1.4,land:1.35,spd:.94,acc:1.05,bounce:.35}};
 const ENG={stock:{spd:1,acc:1},v6:{spd:1.12,acc:1.15},v8:{spd:1.24,acc:1.3},turbo:{spd:1.38,acc:1.45}};
 const BOOST={small:{p:900,f:1,col:'#ff8a3d',w:46,h:22},big:{p:1250,f:1.4,col:'#2ad4ff',w:56,h:26},mega:{p:1700,f:1.9,col:'#b86bff',w:66,h:30}};
@@ -289,18 +290,27 @@ function drawGarage(t){
  const rev=revShow>0||tab==='engine';g.save();g.translate(cx,fy+Math.sin(t*(rev?70:38))*(rev?1.6:.6));g.scale(sc,sc);drawVehicle(g,st.cfg,{t,glow:N||tab==='glow',boosting:boostShow>0||tab==='boost'&&Math.sin(t*3)>0,gas:rev,sus:tab==='tires'?Math.sin(t*4)*8:0});g.restore();
  drawParts(false);drawParts(true)}
 
-/* ---------- TRACK ---------- */
+/* ---------- TRACK (real physics lives in src/physics.js) ---------- */
 const G=1500;
-const R={x:0,y:0,vx:0,vy:0,s:0,ang:0,av:0,gr:true,rot:0,air:0,spin:0,cp:0,tries:0,state:'drive',ct:0,fuel:1,earned:0,crashes:0,camX:0,camY:0,boosting:false,sus:0,susV:0,combo:0,ph:null};
+const R={x:0,y:0,vx:0,vy:0,s:0,ang:0,gr:true,air:0,spin:0,cp:0,tries:0,state:'drive',ct:0,fuel:1,earned:0,crashes:0,camX:0,camY:0,boosting:false,combo:0,ph:null,spec:null,world:null,car:null,acc:0,hit:null,crateHit:null,lastVy:0,stuck:0,trampCd:0};
 const keys={gas:false,brake:false,boost:false};let lastAir=null;
+// Spring stiffness per vehicle (lower = softer, bouncier suspension)
+const HZ={car:5.5,buggy:4.5,truck:3.2,rocket:6};
+function carSpec(c){const p=phys(c),T=VT[c.type];return{type:c.type,r:p.r,wb:T.wb,lift:T.lift,hz:HZ[c.type]*{street:1,offroad:.9,monster:.75}[c.tires],damp:.55,grip:{street:1.1,offroad:1.5,monster:1.7}[c.tires],bounce:Math.min(.5,p.bounce*.6),acc:p.acc,max:p.max}}
 function updTries(){$('#tries').innerHTML=[0,1,2].map(i=>`<span class="${i<R.tries?'x':''}"></span>`).join('')}
 function buildProg(){$('#prog').innerHTML=TRK.cp.slice(1).map(x=>`<b style="left:${x/TRK.fin*100}%"></b>`).join('')+'<b class="fin" style="left:calc(100% - 6px)"></b><em id="pm"></em>'}
-function spawn(){Object.assign(R,{x:TRK.cp[R.cp],s:0,vx:0,vy:0,av:0,gr:true,state:'drive',air:0,spin:0,fuel:1,sus:0,susV:0});R.y=h(R.x);R.ang=slope(R.x);TRK.pads.forEach(p=>p.used=false);TRK.crates.forEach(c=>{if(c.x>R.x)c.alive=true});updTries()}
-function resetRun(){R.ph=phys(st.cfg);Object.assign(R,{cp:0,tries:0,earned:0,crashes:0,combo:0});TRK.coins.forEach(c=>c.got=false);spawn();R.camX=R.x-400;R.camY=R.y-560}
-function crash(why){why==='pit'?sfx.splash():sfx.crash();R.state='crash';R.ct=0;R.tries++;R.crashes++;R.combo=0;updTries();if(R.gr){R.vx=R.s*Math.cos(R.ang);R.vy=R.s*Math.sin(R.ang)}R.av=(R.av>=0?1:-1)*7;
+function syncR(){const ch=R.car.chassis,p=fromP(ch.getPosition()),a=ch.getAngle(),v=ch.getLinearVelocity();R.x=p.x;R.y=p.y;R.ang=-a;R.vx=v.x*S;R.vy=-v.y*S;R.s=(v.x*Math.cos(a)+v.y*Math.sin(a))*S}
+function spawn(){destroyCar(R.world,R.car);const x=TRK.cp[R.cp];R.car=createCar(R.world,R.spec,x,h(x),slope(x));Object.assign(R,{state:'drive',air:0,spin:0,fuel:1,hit:null,crateHit:null,stuck:0,gr:true,acc:0});syncR();TRK.pads.forEach(p=>p.used=false);resetCrates(TRK,x+1);updTries()}
+function resetRun(){R.ph=phys(st.cfg);R.spec=carSpec(st.cfg);R.world=createWorld(TRK,h);R.car=null;
+ R.world.on('begin-contact',ct=>{const a=ct.getFixtureA(),b=ct.getFixtureB(),ua=a.getUserData(),ub=b.getUserData();
+  if(ua==='head'&&ub==='ground'||ub==='head'&&ua==='ground')R.hit='head';
+  const cr=ua==='crate'?a:ub==='crate'?b:null,other=cr===a?ub:ua;
+  if(cr&&(other==='body'||other==='wheel'||other==='head')){const c=cr.getBody().getUserData().crate;if(!c.hit){c.hit=true;R.crateHit=c}}});
+ Object.assign(R,{cp:0,tries:0,earned:0,crashes:0,combo:0});TRK.coins.forEach(c=>c.got=false);spawn();R.camX=R.x-400;R.camY=R.y-560}
+function crash(why){why==='pit'?sfx.splash():sfx.crash();R.state='crash';R.ct=0;R.tries++;R.crashes++;R.combo=0;R.boosting=false;updTries();breakCar(R.world,R.car);
+ R.car.chassis.applyAngularImpulse((Math.random()-.5)*R.car.mass*2,true);
  if(why==='pit')for(let i=0;i<30;i++)P.push({x:R.x,y:R.y,vx:(Math.random()-.5)*500,vy:-Math.random()*700,gr:G,life:1.2,col:TRK.theme.pit,s:10});
- for(let i=0;i<26;i++)P.push({x:R.x,y:R.y-40,vx:R.vx*.4+(Math.random()-.5)*600,vy:-Math.random()*600,gr:G,life:1.3,col:i%3?st.cfg.paint:TRK.theme.bands[1],s:8+Math.random()*8,vr:10});
- [-1,1].forEach(d=>P.push({k:'wheel',r:R.ph.r,x:R.x+d*50,y:R.y-30,vx:R.vx*.6+d*200,vy:-500-Math.random()*300,gr:G,life:1.5,vr:12*d}))}
+ for(let i=0;i<26;i++)P.push({x:R.x,y:R.y-40,vx:R.vx*.4+(Math.random()-.5)*600,vy:-Math.random()*600,gr:G,life:1.3,col:i%3?st.cfg.paint:TRK.theme.bands[1],s:8+Math.random()*8,vr:10})}
 function finish(){R.state='done';const n=R.crashes<=1?3:R.crashes<=4?2:1,id=WORLDS[TI].id;st.stars[id]=Math.max(st.stars[id]||0,n);save();
  $('#stars').innerHTML=[0,1,2].map(i=>`<span class="${i<n?'on':''}">${IC.bigstar}</span>`).join('');sfx.finish();$('#finCoins').textContent='+'+(R.earned+20);addCoins(20);confetti();
  $('#finNext').style.display=TI<3&&unlocked(TI+1)?'flex':'none';setTimeout(()=>$('#fin').classList.add('open'),700)}
@@ -311,42 +321,52 @@ function scoreLanding(perfect){
  if(perfect&&R.air>.5){parts.push('Perfect');pts+=3}
  if(!parts.length)return;R.combo++;const mult=Math.min(4,1+Math.floor((R.combo-1)/2));pts*=mult;R.earned+=pts;addCoins(pts);
  sfx.trick(n);toast((n?(R.spin<0?IC.ccw:IC.cw):IC.star)+`<span>${parts.join(' + ')}${mult>1?' x'+mult:''} +${pts}</span>`)}
-function tramp(){for(const tp of TRK.tramps)if(Math.abs(R.x-tp.x)<75){const v=R.gr?R.s*Math.cos(R.ang):R.vx;R.gr=false;R.vx=Math.max(420,v);R.vy=-1350;R.y=h(R.x)-4;R.air=0;R.spin=0;R.av=0;tp.k=1;sfx.boing();return true}return false}
+const allBodies=f=>R.car.bodies().forEach(f);
 function updTrack(dt){
- const ph=R.ph;R.susV+=(-200*R.sus-16*R.susV)*dt;R.sus+=R.susV*dt;
- for(const tp of TRK.tramps)tp.k=Math.max(0,tp.k-dt*2);
- if(R.state==='crash'){R.vy+=G*dt;R.x+=R.vx*dt;R.y+=R.vy*dt;R.ang+=R.av*dt;const gh=h(R.x);if(R.y>gh){R.y=gh;R.vy*=-.35;R.vx*=.7;R.av*=.6}
-  if((R.ct+=dt)>1.6){if(R.tries>=3&&R.cp<TRK.cp.length-1){R.cp++;R.tries=0;sfx.keepGoing();toast(IC.go+'Keep going!')}spawn()}}
- else if(R.state==='drive'){
+ const ph=R.ph,car=R.car,ch=car.chassis,drive=R.state==='drive';
+ for(const tp of TRK.tramps)tp.k=Math.max(0,tp.k-dt*2);R.trampCd=Math.max(0,R.trampCd-dt);
+ let touch=drive&&car.wheels.some(wheelTouching);
+ if(drive){
   const b=keys.boost&&R.fuel>0;R.boosting=b;
-  if(b)R.fuel=Math.max(0,R.fuel-dt*.4/ph.fuel);else if(R.gr)R.fuel=Math.min(1,R.fuel+dt*.2);
-  if(R.gr){const a=slope(R.x);let acc=(keys.gas?ph.acc:0)+G*Math.sin(a)*.9-R.s*.3;if(keys.brake)acc-=R.s>20?900:300;if(b)acc+=ph.boostP;R.s+=acc*dt;
-   const mx=b?ph.max*1.45:ph.max;if(R.s>mx)R.s+=(mx-R.s)*Math.min(1,dt*3);if(R.s<-250)R.s=-250;R.ang=a;
-   R.x+=R.s*Math.cos(a)*dt;const ny=R.y+R.s*Math.sin(a)*dt,gh=h(R.x);
-   if(ny<gh-3&&R.s>160){R.gr=false;R.vx=R.s*Math.cos(a);R.vy=R.s*Math.sin(a);R.y=ny;R.av=0;R.air=0;R.spin=0}else R.y=gh;
-   if(R.x<20){R.x=20;R.s=0}
-   if(R.gr)tramp();
-   for(const p of TRK.pads)if(!p.used&&Math.abs(R.x-p.x)<90){p.used=true;R.s+=520;sfx.zoom();for(let i=0;i<14;i++)P.push({x:R.x,y:R.y-10,vx:-200-Math.random()*300,vy:-Math.random()*200,life:.6,col:'#ffd23f',s:8})}
-   if(keys.gas&&Math.abs(R.s)>60&&Math.random()<.6)P.push({x:R.x-70*Math.cos(a),y:R.y-4,vx:-R.s*.25+(Math.random()-.5)*80,vy:-Math.random()*220,gr:900,life:.7,col:TRK.theme.bands[Math.random()*3|0],s:6+Math.random()*6});
-   R.rot+=R.s*dt/ph.r}
-  else{const px=R.x;R.vy+=G*dt;if(b){R.vx+=Math.cos(R.ang)*ph.boostP*dt;R.vy+=Math.sin(R.ang)*ph.boostP*dt}R.x+=R.vx*dt;R.y+=R.vy*dt;
-   const dir=(keys.gas?-1:0)+(keys.brake?1:0),cap=ph.spin*2.2;
-   if(dir){R.av+=dir*ph.spin*10*dt;R.av=Math.max(-cap,Math.min(cap,R.av))}else R.av*=Math.pow(.15,dt);
-   const d=dir?0:wrap(Math.atan2(R.vy,R.vx)-R.ang)*1.2*dt;R.ang+=R.av*dt+d;R.spin+=R.av*dt+d;R.air+=dt;if(keys.gas)R.rot+=dt*20;
-   const gh=h(R.x);
-   if(R.y>=gh){const a=slope(R.x),diff=Math.abs(wrap(R.ang-a)),wall=gh<h(px)-60&&R.y-gh>20;
-    if(!wall&&tramp()){}
-    else if(wall||diff>ph.land){R.y=gh;crash()}
-    else{const imp=-R.vx*Math.sin(a)+R.vy*Math.cos(a);R.y=gh;R.gr=true;R.s=Math.max(0,R.vx*Math.cos(a)+R.vy*Math.sin(a));R.ang=a;R.av=0;R.susV+=imp*.03*(1+ph.bounce*2);sfx.land(imp/1600);
-     scoreLanding(diff<.15);if(diff<.15&&R.air>.5)R.s+=120;
-     if(ph.bounce>.25&&imp>650){R.gr=false;R.vx=R.s*Math.cos(a);R.vy=-imp*ph.bounce*.55;R.y=gh-3}R.air=0;R.spin=0}}}
-  for(const p of TRK.pits)if(R.x>p[0]&&R.x<p[1]&&R.y>p[2]+170){crash('pit');break}
-  if(R.state==='drive')for(const c of TRK.crates)if(c.alive&&Math.abs(R.x-c.x)<72&&R.y>h(c.x)-56*c.n+10){c.alive=false;sfx.smash();if(R.gr)R.s*=.85;else R.vx*=.85;R.earned+=c.n;addCoins(c.n);for(let i=0;i<10*c.n;i++)P.push({x:c.x,y:h(c.x)-28*c.n,vx:R.s*.3+(Math.random()-.5)*500,vy:-200-Math.random()*500,gr:G,life:1.1,col:i%2?'#c8873e':'#8a5a2b',s:10+Math.random()*10,vr:9})}
+  if(b)R.fuel=Math.max(0,R.fuel-dt*.4/ph.fuel);else if(touch)R.fuel=Math.min(1,R.fuel+dt*.2);
+  for(const j of car.joints){if(!j)continue;
+   if(keys.gas){j.setMotorSpeed(-car.wheelMax);j.setMaxMotorTorque(car.torque)}
+   else if(keys.brake){if(R.s>60){j.setMotorSpeed(0);j.setMaxMotorTorque(car.torque*1.6)}else{j.setMotorSpeed(car.wheelMax*.3);j.setMaxMotorTorque(car.torque*.6)}}
+   else{j.setMotorSpeed(0);j.setMaxMotorTorque(car.torque*.03)}}
+  if(b&&R.s<ph.max*1.45){const a=ch.getAngle(),f=car.mass*ph.boostP/S;ch.applyForceToCenter(pl.Vec2(Math.cos(a)*f,Math.sin(a)*f),true)}
+  if(!touch){R.air+=dt;
+   // In the air: gas spins backwards (backflip), brake spins forwards (front flip). Wings spin faster.
+   // A pedal held down since take-off doesn't spin: let go and press again to flip (so holding gas is safe).
+   if(R.air===dt){R.armG=!keys.gas;R.armB=!keys.brake}if(!keys.gas)R.armG=true;if(!keys.brake)R.armB=true;
+   const dir=(keys.gas&&R.armG?1:0)-(keys.brake&&R.armB?1:0),cap=ph.spin*2.2;let w=ch.getAngularVelocity();
+   if(R.air>.08&&dir){w+=dir*ph.spin*10*dt*Math.min(1,(R.air-.08)/.5);w=Math.max(-cap,Math.min(cap,w));ch.setAngularVelocity(w)}
+   else if(R.air>.2)ch.setAngularVelocity(w*Math.pow(.4,dt));
+   R.spin-=ch.getAngularVelocity()*dt}}
+ R.acc+=dt;let n=0;while(R.acc>=1/60&&n<4){R.lastVy=ch.getLinearVelocity().y;R.world.step(1/60,8,3);updateCrates(TRK,1/60);R.acc-=1/60;n++}if(n===4)R.acc=0;
+ syncR();
+ for(const w of car.wheels)w._rot=-w.getAngle();
+ if(R.crateHit){const c=R.crateHit;R.crateHit=null;sfx.smash();R.earned+=c.n;addCoins(c.n);for(let i=0;i<8*c.n;i++)P.push({x:c.x,y:h(c.x)-28*c.n,vx:R.vx*.3+(Math.random()-.5)*400,vy:-150-Math.random()*400,gr:G,life:.9,col:i%2?'#c8873e':'#8a5a2b',s:6+Math.random()*8,vr:9})}
+ if(R.state==='crash'){if((R.ct+=dt)>1.6){if(R.tries>=3&&R.cp<TRK.cp.length-1){R.cp++;R.tries=0;sfx.keepGoing();toast(IC.go+'Keep going!')}spawn()}}
+ else if(drive){
+  touch=car.wheels.some(wheelTouching);R.gr=touch;
+  if(touch){
+   if(R.air>.25){const a=slope(R.x),diff=Math.abs(wrap(R.ang-a));sfx.land(Math.abs(R.lastVy)*S/2200);scoreLanding(diff<.15);
+    if(diff<.15&&R.air>.5){const a2=ch.getAngle(),k=120/S;allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(v.x+Math.cos(a2)*k,v.y+Math.sin(a2)*k))})}}
+   R.air=0;R.spin=0;
+   if(R.trampCd<=0)for(const tp of TRK.tramps)if(Math.abs(R.x-tp.x)<80){allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(Math.max(v.x,420/S),1350/S))});tp.k=1;R.trampCd=.7;sfx.boing()}
+   for(const p of TRK.pads)if(!p.used&&Math.abs(R.x-p.x)<90){p.used=true;sfx.zoom();const a2=ch.getAngle(),k=520/S;allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(v.x+Math.cos(a2)*k,v.y+Math.sin(a2)*k))});for(let i=0;i<14;i++)P.push({x:R.x,y:R.y-10,vx:-200-Math.random()*300,vy:-Math.random()*200,life:.6,col:'#ffd23f',s:8})}
+   if(keys.gas&&Math.abs(R.s)>60&&Math.random()<.6){const wp=fromP(car.wheels[0].getPosition());P.push({x:wp.x-20,y:wp.y+R.spec.r-4,vx:-R.s*.25+(Math.random()-.5)*80,vy:-Math.random()*220,gr:900,life:.7,col:TRK.theme.bands[Math.random()*3|0],s:6+Math.random()*6})}}
+  // Never stuck: holding gas but not moving (beached on something) -> a little hop forward.
+  if(touch&&keys.gas&&Math.hypot(R.vx,R.vy)<30){if((R.wedged=(R.wedged||0)+dt)>1.5){R.wedged=0;sfx.boing();allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(v.x+260/S,v.y+520/S))});ch.setAngularVelocity(0)}}else R.wedged=0;
+  // Crash only when the driver's helmet hits the ground, or the car is stuck upside down.
+  if(R.hit==='head')crash();
+  else if(Math.abs(wrap(R.ang-slope(R.x)))>2&&Math.hypot(R.vx,R.vy)<150){if((R.stuck+=dt)>1)crash()}else R.stuck=0;
+  if(R.state==='drive')for(const p of TRK.pits)if(R.x>p[0]&&R.x<p[1]&&R.y>p[2]+170){crash('pit');break}
   const cx=R.x+Math.sin(R.ang)*40,cy=R.y-Math.cos(R.ang)*40;
-  for(const c of TRK.coins)if(!c.got&&Math.hypot(c.x-cx,c.y-cy)<70){c.got=true;R.earned++;sfx.coin();addCoins(1);for(let i=0;i<6;i++)P.push({x:c.x,y:c.y,vx:(Math.random()-.5)*300,vy:(Math.random()-.5)*300,life:.5,col:'#ffd23f',s:7})}
+  for(const c of TRK.coins)if(!c.got&&Math.hypot(c.x-cx,c.y-cy)<75){c.got=true;R.earned++;sfx.coin();addCoins(1);for(let i=0;i<6;i++)P.push({x:c.x,y:c.y,vx:(Math.random()-.5)*300,vy:(Math.random()-.5)*300,life:.5,col:'#ffd23f',s:7})}
   while(R.cp<TRK.cp.length-1&&R.x>TRK.cp[R.cp+1]){R.cp++;R.tries=0;updTries();sfx.checkpoint();toast(IC.flag+'Checkpoint!')}
   if(R.x>TRK.fin&&R.state==='drive')finish()}
- const air=R.state==='drive'&&!R.gr;if(air!==lastAir){lastAir=air;$('#pGas').innerHTML=air?IC.ccw:IC.go;$('#pBrake').innerHTML=air?IC.cw:IC.back;$('#pGas').classList.toggle('air',air);$('#pBrake').classList.toggle('air',air)}
+ const air=R.state==='drive'&&!R.gr&&R.air>.1;if(air!==lastAir){lastAir=air;$('#pGas').innerHTML=air?IC.ccw:IC.go;$('#pBrake').innerHTML=air?IC.cw:IC.back;$('#pGas').classList.toggle('air',air);$('#pBrake').classList.toggle('air',air)}
  const s=Math.min(H/900,W/1150),vw=W/s;R.camX+=(R.x-vw*.33-R.camX)*Math.min(1,dt*6);R.camY+=(R.y-560-R.camY)*Math.min(1,dt*3);
  const pm=$('#pm');if(pm)pm.style.left=Math.min(100,R.x/TRK.fin*100)+'%';$('#fuel i').style.width=R.fuel*100+'%'}
 function drawTrack(t){
@@ -360,11 +380,12 @@ function drawTrack(t){
   g.fillStyle='#5a3a22';for(let x=a+250;x<b;x+=110)g.fillRect(x-4,h(x)+20,8,kp[i-1][1]-h(x))}
  for(const p of TRK.pads)if(p.x>x0-100&&p.x<x1+100){const y=h(p.x);g.fillStyle='#2b2f35';g.fillRect(p.x-90,y-6,180,10);for(let i=0;i<4;i++){g.fillStyle=p.used?'#777':`hsl(${45+((t*400+i*60)%60)},100%,55%)`;g.beginPath();const ax=p.x-70+i*42;g.moveTo(ax,y-5);g.lineTo(ax+18,y);g.lineTo(ax,y+4);g.lineTo(ax+8,y);g.closePath();g.fill()}}
  for(const tp of TRK.tramps)if(tp.x>x0-100&&tp.x<x1+100){const y=h(tp.x),k=tp.k*14;g.fillStyle='#e2463b';g.fillRect(tp.x-70,y-30,10,30);g.fillRect(tp.x+60,y-30,10,30);g.strokeStyle='#2a9df4';g.lineWidth=8;g.beginPath();g.moveTo(tp.x-66,y-30);g.quadraticCurveTo(tp.x,y-30+k*2,tp.x+66,y-30);g.stroke();g.fillStyle='#ffd23f';g.fillRect(tp.x-74,y-36,18,8);g.fillRect(tp.x+56,y-36,18,8)}
- for(const c of TRK.crates)if(c.alive&&c.x>x0-60&&c.x<x1+60){const y=h(c.x);for(let j=0;j<c.n;j++){const by=y-56*(j+1);g.fillStyle='#c8873e';g.fillRect(c.x-28,by,56,56);g.strokeStyle='#8a5a2b';g.lineWidth=5;g.strokeRect(c.x-26,by+2,52,52);g.beginPath();g.moveTo(c.x-26,by+2);g.lineTo(c.x+26,by+54);g.stroke()}}
+ for(const c of TRK.crates)for(const bd of c.bodies||[]){if(!bd.isActive())continue;const p=fromP(bd.getPosition());if(p.x<x0-80||p.x>x1+80)continue;g.save();g.translate(p.x,p.y);g.rotate(-bd.getAngle());g.fillStyle='#c8873e';g.fillRect(-27,-27,54,54);g.strokeStyle='#8a5a2b';g.lineWidth=5;g.strokeRect(-25,-25,50,50);g.beginPath();g.moveTo(-25,-25);g.lineTo(25,25);g.stroke();g.restore()}
  TRK.cp.slice(1).forEach((x,i)=>{const y=h(x),got=R.cp>i;g.fillStyle='#3b3f45';g.fillRect(x-3,y-150,6,150);g.fillStyle=got?'#3ddc84':'#fff';g.beginPath();g.moveTo(x+3,y-150);g.quadraticCurveTo(x+30,y-140+Math.sin(t*6)*6,x+60,y-135);g.quadraticCurveTo(x+30,y-125,x+3,y-112);g.fill()});
  {const F=TRK.fin,y=h(F);g.fillStyle='#3b3f45';g.fillRect(F-140,y-260,18,260);g.fillRect(F+122,y-260,18,260);for(let r=0;r<3;r++)for(let i=0;i<15;i++){g.fillStyle=(i+r)%2?'#111':'#fff';g.fillRect(F-140+i*18.67,y-280+r*18,18.67,18)}}
  for(const c of TRK.coins)if(!c.got&&c.x>x0&&c.x<x1){const k=Math.abs(Math.cos(t*4+c.x));g.fillStyle='#f4a300';ell(g,c.x,c.y,18*k+2,18);g.fillStyle='#ffe066';ell(g,c.x,c.y,12*k+1,12)}
- g.save();g.translate(R.x,R.y);g.rotate(R.ang);drawVehicle(g,st.cfg,{t,boosting:R.boosting&&R.state==='drive',gas:keys.gas,rot:R.rot,sus:R.sus,noWheels:R.state==='crash'});g.restore();
+ g.save();g.translate(R.x,R.y);g.rotate(R.ang);drawVehicle(g,st.cfg,{t,boosting:R.boosting&&R.state==='drive',gas:keys.gas,noWheels:true});g.restore();
+ for(const w of R.car.wheels){const p=fromP(w.getPosition());drawWheel(g,p.x,p.y,R.spec.r,st.cfg.rim,w._rot||0,st.cfg.tires)}
  drawParts(false);g.setTransform(DPR,0,0,DPR,0,0);drawParts(true)}
 [['pGas','gas'],['pBrake','brake'],['pBoost','boost']].forEach(([id,k])=>{const el=$('#'+id),off=()=>{keys[k]=false;el.classList.remove('on')};
  el.addEventListener('pointerdown',e=>{keys[k]=true;el.classList.add('on');try{el.setPointerCapture(e.pointerId)}catch(_){}});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,off))});
@@ -398,3 +419,6 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
  requestAnimationFrame(frame)}
 go('home');requestAnimationFrame(frame);
 document.fonts&&document.fonts.ready.then(updJar);
+
+// Test hook for automated driving tests: only active when the address ends in ?debug
+if(location.search.includes('debug'))window.__rw={R,keys,st,startTrack,go,TRK:()=>TRK,slope,h};

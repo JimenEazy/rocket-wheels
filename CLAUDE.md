@@ -14,7 +14,10 @@ A 2D stunt-driving game a parent is building with Claude for their 4–5 year ol
 ## Layout
 
 - `index.html`: page shell and HUD buttons.
-- `src/game.js`: the whole game (catalog, physics, tracks, drawing, scenes). Ported from the demo; split into modules as it grows.
+- `src/game.js`: the game (catalog, tracks, drawing, scenes, driving rules). Ported from the demo; split into modules as it grows.
+- `src/physics.js`: planck.js world: ground, crates, the car (body + sprung wheels), crash break-up.
+- `src/audio.js`: all sounds, generated live.
+- Add `?debug` to the address to expose `window.__rw` for automated driving tests.
 - `src/style.css`: HUD and panel styles.
 - `src/main.js`: entry point; registers the service worker (offline + auto-update).
 - `public/icons/`: app icons.
