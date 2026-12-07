@@ -195,7 +195,8 @@ function backdrop(th,x0,x1,y0,y1,camX,t,c=g){
  const layer=(off,base,col,k,smooth)=>{c.fillStyle=col;c.beginPath();c.moveTo(x0,y1);for(let x=x0;x<=x1+20;x+=20){const u=x+off;c.lineTo(x,smooth?base-Math.sin(u/260)*26-Math.sin(u/90+k)*8:base-110-tri(u/400+k)*70-tri(u/170+k*1.7)*35)}c.lineTo(x1+20,y1);c.closePath();c.fill()};
  layer(camX*.12,560,th.m[0],0);layer(camX*.25,660,th.m[1],3);layer(camX*.45,730,th.dune,1,1)}
 function groundBands(th,x0,x1,y1,hf,c=g,step=8){th.bands.forEach((col,i)=>{const o=[0,55,150,300][i];c.fillStyle=col;c.beginPath();c.moveTo(x0,y1);for(let x=x0;x<=x1+step;x+=step)c.lineTo(x,hf(x)+o);c.lineTo(x1+step,y1);c.closePath();c.fill()});
- c.strokeStyle=th.edge;c.lineWidth=8;if(th.night){c.shadowColor=th.edge;c.shadowBlur=18}c.beginPath();for(let x=x0;x<=x1+step;x+=step)x===x0?c.moveTo(x,hf(x)-2):c.lineTo(x,hf(x)-2);c.stroke();c.shadowBlur=0}
+ c.strokeStyle=th.edge;c.lineJoin='round';c.beginPath();for(let x=x0;x<=x1+step;x+=step)x===x0?c.moveTo(x,hf(x)-2):c.lineTo(x,hf(x)-2);
+ if(th.night){c.globalAlpha=.18;c.lineWidth=30;c.stroke();c.globalAlpha=.3;c.lineWidth=18;c.stroke();c.globalAlpha=1}c.lineWidth=8;c.stroke()}
 function arrow(x,y,t){y+=Math.sin(t*5)*10;g.fillStyle='#ffd23f';g.strokeStyle='#fff';g.lineWidth=6;g.lineJoin='round';g.beginPath();g.moveTo(x-28,y-20);g.lineTo(x,y+12);g.lineTo(x+28,y-20);g.lineTo(x+14,y-20);g.lineTo(x,y-6);g.lineTo(x-14,y-20);g.closePath();g.stroke();g.fill()}
 
 /* ---------- HOME ---------- */
@@ -298,7 +299,7 @@ const keys={gas:false,brake:false,boost:false};let lastAir=null;
 const HZ={car:5.5,buggy:4.5,truck:3.2,rocket:6};
 function carSpec(c){const p=phys(c),T=VT[c.type];return{type:c.type,r:p.r,wb:T.wb,lift:T.lift,hz:HZ[c.type]*{street:1,offroad:.9,monster:.75}[c.tires],damp:.55,grip:{street:1.1,offroad:1.5,monster:1.7}[c.tires],bounce:Math.min(.5,p.bounce*.6),acc:p.acc,max:p.max}}
 function updTries(){$('#tries').innerHTML=[0,1,2].map(i=>`<span class="${i<R.tries?'x':''}"></span>`).join('')}
-function buildProg(){$('#prog').innerHTML=TRK.cp.slice(1).map(x=>`<b style="left:${x/TRK.fin*100}%"></b>`).join('')+'<b class="fin" style="left:calc(100% - 6px)"></b><em id="pm"></em>'}
+function buildProg(){hud.pm=hud.fuel=-1;$('#prog').innerHTML=TRK.cp.slice(1).map(x=>`<b style="left:${x/TRK.fin*100}%"></b>`).join('')+'<b class="fin" style="left:calc(100% - 6px)"></b><em id="pm"></em>'}
 function syncR(){const ch=R.car.chassis,p=fromP(ch.getPosition()),a=ch.getAngle(),v=ch.getLinearVelocity();R.x=p.x;R.y=p.y;R.ang=-a;R.vx=v.x*S;R.vy=-v.y*S;R.s=(v.x*Math.cos(a)+v.y*Math.sin(a))*S}
 function spawn(){destroyCar(R.world,R.car);const x=TRK.cp[R.cp];R.car=createCar(R.world,R.spec,x,h(x),slope(x));Object.assign(R,{state:'drive',air:0,spin:0,fuel:1,hit:null,crateHit:null,stuck:0,gr:true,acc:0});syncR();TRK.pads.forEach(p=>p.used=false);resetCrates(TRK,x+1);updTries()}
 function resetRun(){R.ph=phys(st.cfg);R.spec=carSpec(st.cfg);R.world=createWorld(TRK,h);R.car=null;
@@ -342,7 +343,9 @@ function updTrack(dt){
    if(R.air>.08&&dir){w+=dir*ph.spin*10*dt*Math.min(1,(R.air-.08)/.5);w=Math.max(-cap,Math.min(cap,w));ch.setAngularVelocity(w)}
    else if(R.air>.2)ch.setAngularVelocity(w*Math.pow(.4,dt));
    R.spin-=ch.getAngularVelocity()*dt}}
- R.acc+=dt;let n=0;while(R.acc>=1/60&&n<4){R.lastVy=ch.getLinearVelocity().y;R.world.step(1/60,8,3);updateCrates(TRK,1/60);R.acc-=1/60;n++}if(n===4)R.acc=0;
+ // Step physics in time with the screen (60, 90 or 120 Hz), never more than 1/60 s at a time,
+ // so the car moves a little every frame instead of stuttering.
+ {const n=Math.max(1,Math.ceil(dt*60-.05)),sd=dt/n;for(let i=0;i<n;i++){R.lastVy=ch.getLinearVelocity().y;R.world.step(sd,8,3);updateCrates(TRK,sd)}}
  syncR();
  for(const w of car.wheels)w._rot=-w.getAngle();
  if(R.crateHit){const c=R.crateHit;R.crateHit=null;sfx.smash();R.earned+=c.n;addCoins(c.n);for(let i=0;i<8*c.n;i++)P.push({x:c.x,y:h(c.x)-28*c.n,vx:R.vx*.3+(Math.random()-.5)*400,vy:-150-Math.random()*400,gr:G,life:.9,col:i%2?'#c8873e':'#8a5a2b',s:6+Math.random()*8,vr:9})}
@@ -368,14 +371,16 @@ function updTrack(dt){
   if(R.x>TRK.fin&&R.state==='drive')finish()}
  const air=R.state==='drive'&&!R.gr&&R.air>.1;if(air!==lastAir){lastAir=air;$('#pGas').innerHTML=air?IC.ccw:IC.go;$('#pBrake').innerHTML=air?IC.cw:IC.back;$('#pGas').classList.toggle('air',air);$('#pBrake').classList.toggle('air',air)}
  const s=Math.min(H/900,W/1150),vw=W/s;R.camX+=(R.x-vw*.33-R.camX)*Math.min(1,dt*6);R.camY+=(R.y-560-R.camY)*Math.min(1,dt*3);
- const pm=$('#pm');if(pm)pm.style.left=Math.min(100,R.x/TRK.fin*100)+'%';$('#fuel i').style.width=R.fuel*100+'%'}
+ {const pmv=Math.round(Math.min(100,R.x/TRK.fin*100)*4)/4,fv=Math.round(R.fuel*100);
+  if(pmv!==hud.pm){hud.pm=pmv;const pm=$('#pm');if(pm)pm.style.left=pmv+'%'}if(fv!==hud.fuel){hud.fuel=fv;$('#fuel i').style.width=fv+'%'}}}
+const hud={pm:-1,fuel:-1};
 function drawTrack(t){
  const th=TRK.theme,s=Math.min(H/900,W/1150),vw=W/s,vh=H/s,ty=(vh-900)/2-(R.camY-140)*.08;
  g.setTransform(DPR*s,0,0,DPR*s,0,DPR*s*ty);backdrop(th,0,vw,-ty,vh-ty,R.camX,t);
  g.setTransform(DPR*s,0,0,DPR*s,-R.camX*s*DPR,-R.camY*s*DPR);const x0=R.camX-20,x1=R.camX+vw+20,kp=TRK.kp;
  groundBands(th,x0,x1,R.camY+vh+50,h);
  for(const p of TRK.pits)if(p[1]>x0&&p[0]<x1){g.fillStyle=th.pit;g.globalAlpha=.85;g.fillRect(p[0],p[2]+330,p[1]-p[0],200);g.globalAlpha=1;g.fillStyle='rgba(255,255,255,.6)';for(let x=p[0];x<p[1];x+=30)g.fillRect(x,p[2]+330+Math.sin(t*4+x)*4,16,4)}
- for(let i=1;i<kp.length;i++)if(kp[i][2]==='q'&&kp[i][0]>x0&&kp[i-1][0]<x1){const a=kp[i-1][0],b=kp[i][0],mega=b-a>600;g.fillStyle=mega?'#e2463b':th.ramp;if(th.night){g.shadowColor=th.ramp;g.shadowBlur=20}g.beginPath();for(let x=a+120;x<=b;x+=8)g.lineTo(x,h(x)-2);for(let x=b;x>=a+120;x-=8)g.lineTo(x,h(x)+22);g.closePath();g.fill();g.shadowBlur=0;
+ for(let i=1;i<kp.length;i++)if(kp[i][2]==='q'&&kp[i][0]>x0&&kp[i-1][0]<x1){const a=kp[i-1][0],b=kp[i][0],mega=b-a>600;g.fillStyle=mega?'#e2463b':th.ramp;g.beginPath();for(let x=a+120;x<=b;x+=8)g.lineTo(x,h(x)-2);for(let x=b;x>=a+120;x-=8)g.lineTo(x,h(x)+22);g.closePath();if(th.night){g.save();g.strokeStyle=th.ramp;g.globalAlpha=.25;g.lineWidth=16;g.lineJoin='round';g.stroke();g.restore()}g.fill();
   g.fillStyle=mega?'#fff':'rgba(0,0,0,.25)';for(let x=a+160;x<b-10;x+=50){g.beginPath();g.moveTo(x,h(x)+2);g.lineTo(x+16,h(x+16)+10);g.lineTo(x,h(x)+18);g.lineTo(x+8,h(x+8)+10);g.closePath();g.fill()}
   g.fillStyle='#5a3a22';for(let x=a+250;x<b;x+=110)g.fillRect(x-4,h(x)+20,8,kp[i-1][1]-h(x))}
  for(const p of TRK.pads)if(p.x>x0-100&&p.x<x1+100){const y=h(p.x);g.fillStyle='#2b2f35';g.fillRect(p.x-90,y-6,180,10);for(let i=0;i<4;i++){g.fillStyle=p.used?'#777':`hsl(${45+((t*400+i*60)%60)},100%,55%)`;g.beginPath();const ax=p.x-70+i*42;g.moveTo(ax,y-5);g.lineTo(ax+18,y);g.lineTo(ax,y+4);g.lineTo(ax+8,y);g.closePath();g.fill()}}
