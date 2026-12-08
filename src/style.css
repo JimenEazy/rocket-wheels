@@ -87,3 +87,7 @@ body[data-s=home] [data-show~=home],body[data-s=garage] [data-show~=garage],body
 @media (max-aspect-ratio:1/1){.panel{left:0;width:auto;top:auto;height:46vh;border-radius:28px 28px 0 0}#bDrive{bottom:calc(46vh + 14px)}.stats{top:92px}}
 @media (max-width:640px){.btn{width:52px;height:52px}.jar{padding:4px 6px}#goalCv{width:54px;height:36px}.pedal{width:96px;height:96px}#pBrake{width:88px;height:88px}#pBoost{right:130px;width:80px;height:80px}#chip{display:none}.opts{grid-template-columns:repeat(auto-fill,minmax(80px,1fr))}}
 @media (prefers-reduced-motion:reduce){#toast.show,.card,.jar.bump{animation-duration:.01s}}
+/* bonus map card: gold frame that glows */
+.tcard.bonus{border-color:#ffd23f;animation:bonusGlow 1.6s ease-in-out infinite}
+.tcard .big.bonus{color:#ffd23f;filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))}
+@keyframes bonusGlow{0%,100%{box-shadow:0 6px 0 rgba(0,0,0,.25),0 0 0 rgba(255,210,63,0)}50%{box-shadow:0 6px 0 rgba(0,0,0,.25),0 0 28px rgba(255,210,63,.9)}}

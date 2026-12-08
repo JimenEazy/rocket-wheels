@@ -101,6 +101,9 @@ Stars: 3 for 0–1 crashes, 2 for 2–4, 1 for more.
 - Track editor (he places ramps like Lego).
 - Parent screen: reset save, reading mode, difficulty.
 
+### Bonus maps
+- ✅ Mega Park (gold card with a flame, always open): sunset stunt park with downhill drop-ins, giant ramps with long downhill landings, boost pads and a coin trail through each jump.
+
 ## Notes from watching him play
 
 Add notes here (date, what he did, what he asked for). They decide what's next.

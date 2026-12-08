@@ -149,6 +149,7 @@ const THEMES={
  desert:{sky:['#13808c','#5cc3b5'],m:['#2e9b97','#24827f'],dune:'#d39257',bands:['#c4683a','#a95330','#86401f','#64301a'],edge:'#eaa86d',pit:'#2a9df4',sun:'#eceedd',cloud:'#a5d2cd',ramp:'#e0a43c'},
  canyon:{sky:['#e2603a','#ffc77a'],m:['#c0583a','#9c4330'],dune:'#d9814f',bands:['#b8452a','#963620','#742916','#541c0f'],edge:'#f0905f',pit:'#3b7dd8',sun:'#fff1c9',cloud:'#ffd5a8',ramp:'#e9c46a'},
  snow:{sky:['#3e9bd6','#cdeeff'],m:['#9fb8d8','#7f9cc4'],dune:'#e3edf8',bands:['#f4f8fc','#d4e1ef','#adc0d8','#8aa0bd'],edge:'#ffffff',pit:'#4fb3f0',sun:'#fffbe8',cloud:'#ffffff',ramp:'#d08a3c'},
+ mega:{sky:['#1b4fa0','#ff9a3c'],m:['#2a3f7a','#1f2f5e'],dune:'#e07b39',bands:['#8a96a3','#6c7884','#535d68','#3c444d'],edge:'#ffd23f',pit:'#2a9df4',sun:'#ffe9a8',cloud:'#ffd1a1',ramp:'#e2463b'},
  night:{sky:['#141d3d','#5a3d7a'],m:['#3b3f78','#2c2f62'],dune:'#4a3a6e',bands:['#3d2f5c','#30244a','#241a38','#1a1228'],edge:'#2ad4ff',pit:'#b86bff',sun:'#f3f0da',cloud:'rgba(190,200,255,.16)',ramp:'#ff3dd2',night:1}};
 const HOME_NIGHT={...THEMES.desert,sky:THEMES.night.sky,m:THEMES.night.m,dune:'#6e4a63',sun:'#f3f0da',cloud:'rgba(190,200,255,.16)',night:1};
 const WORLDS=[
@@ -156,7 +157,8 @@ const WORLDS=[
  {id:'canyon',theme:'canyon',seed:23,recipe:['flat','kicker','pad','gap','tramp','hills','gap','crates','step','mega']},
  {id:'snow',theme:'snow',seed:37,recipe:['rollers','kicker','hills','pad','gap','crates','mega','tramp','rollers','step','kicker']},
  {id:'night',theme:'night',seed:51,recipe:['pad','mega','gap','tramp','crates','kicker','step','pad','gap','mega','hills','mega']},
- {id:'surprise',theme:'desert',seed:0,recipe:null}];
+ {id:'surprise',theme:'desert',seed:0,recipe:null},
+ {id:'megapark',theme:'mega',seed:77,bonus:1,recipe:['dropin','giant','pad','mega','dropin','giant','tramp','crates','dropin','giant','hills','dropin','giant']}];
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 function hk(kp,x){if(x<=0)return kp[0][1];let lo=1,hi=kp.length-1;if(x>=kp[hi][0])return kp[hi][1];while(lo<hi){const m=(lo+hi)>>1;if(kp[m][0]>x)hi=m;else lo=m+1}const[a,y0]=kp[lo-1],[b,y1,md]=kp[lo],u=(x-a)/(b-a);return md==='q'?y0+(y1-y0)*u*u:md==='l'?y0+(y1-y0)*u:y0+(y1-y0)*(1-Math.cos(PI*u))/2}
 function genTrack(w){
@@ -172,6 +174,9 @@ function genTrack(w){
   step:()=>{const r=130+rn()*30,w2=170;P(400,0);kick(320,r);const ry=y;P(2,520,'l');P(w2,0,'l');T.pits.push([x-w2-2,x+2,ry]);P(2,-560,'l');P(300,0);P(500,r+40);T.noCoin.push([x-w2-900,x]);P(200,0)},
   tramp:()=>{P(250,0);T.tramps.push({x:x+130,k:0});P(260,0);P(700,0);T.noCoin.push([x-900,x])},
   pad:()=>{P(200,0);T.pads.push({x:x+110});P(320,0)},
+  dropin:()=>{P(250,0);P(1000,520)},
+  giant:()=>{T.pads.push({x:x+120});P(380,0);kick(850,440);const[lx,ly]=T.lips.pop();P(2,380,'l');P(2300,560);T.noCoin.push([x-3200,x]);
+   for(let i=1;i<=11;i++)T.coins.push({x:lx+i*150,y:ly-70-Math.sin(i/12*PI)*330});P(400,0)},
   crates:()=>{P(150,0);for(let i=0;i<2;i++)T.crates.push({x:x+150+i*260,n:1+(rn()*3|0)});P(680,0)}};
  const rec=w.recipe||['flat',...Array.from({length:10},()=>['hills','rollers','kicker','mega','gap','step','tramp','pad','crates','kicker'][rn()*10|0])];
  rec.forEach((k,i)=>{S[k]();if(i%3===2&&i<rec.length-1){T.cp.push(x+60);P(300,0)}});
@@ -182,7 +187,7 @@ function genTrack(w){
 const TRACKS=WORLDS.map(w=>w.recipe?genTrack(w):null);
 let TRK=TRACKS[0],TI=0;
 const h=x=>hk(TRK.kp,x),slope=x=>Math.atan2(h(x+4)-h(x-4),8),wrap=a=>((a+PI)%(2*PI)+2*PI)%(2*PI)-PI;
-const unlocked=i=>i===0||(st.stars[WORLDS[i===4?0:i-1].id]||0)>0;
+const unlocked=i=>i===0||WORLDS[i].bonus||(st.stars[WORLDS[i===4?0:i-1].id]||0)>0;
 
 /* ---------- backdrop + ground ---------- */
 const tri=u=>Math.abs(((u%2)+2)%2-1)*2-1;
@@ -255,9 +260,9 @@ cv.addEventListener('pointerdown',e=>{if(scene!=='home'||popOpen)return;const x=
 
 /* ---------- TRACK PICKER ---------- */
 function renderTracks(){
- $('#tgrid').innerHTML=WORLDS.map((w,i)=>{const ok=unlocked(i),n=st.stars[w.id]||0;return`<button class="tcard${ok?'':' locked'}" data-i="${i}" aria-label="${w.id}"><canvas></canvas>${ok?(i===4?`<span class="big">${IC.dice}</span>`:''):`<span class="big">${IC.lock}</span>`}<div class="ts">${[0,1,2].map(k=>`<span class="${k<n?'on':''}">${IC.bigstar}</span>`).join('')}</div></button>`}).join('');
+ $('#tgrid').innerHTML=WORLDS.map((w,i)=>{const ok=unlocked(i),n=st.stars[w.id]||0;return`<button class="tcard${ok?'':' locked'}${w.bonus?' bonus':''}" data-i="${i}" aria-label="${w.id}"><canvas></canvas>${ok?(i===4?`<span class="big">${IC.dice}</span>`:w.bonus?`<span class="big bonus">${IC.fire}</span>`:''):`<span class="big">${IC.lock}</span>`}<div class="ts">${[0,1,2].map(k=>`<span class="${k<n?'on':''}">${IC.bigstar}</span>`).join('')}</div></button>`}).join('');
  $('#tgrid').querySelectorAll('canvas').forEach((cn,i)=>{const b=cn.getBoundingClientRect(),w=b.width,hh=b.height;if(!w)return;cn.width=w*DPR;cn.height=hh*DPR;const c=cn.getContext('2d'),T=TRACKS[i]||TRACKS[1],th=i===4?THEMES.night:T.theme,k=hh/900;
-  c.setTransform(DPR*k,0,0,DPR*k,0,0);backdrop(th,0,w/k,0,900,0,0,c);const sx=T.fin/(w/k);c.scale(1/sx,1);c.translate(0,-60);groundBands(th,0,T.fin,1200,x=>hk(T.kp,x),c,T.fin/90)})}
+  c.setTransform(DPR*k,0,0,DPR*k,0,0);backdrop(th,0,w/k,0,900,0,0,c);const sx=T.fin/(w/k);c.scale(1/sx,1);c.translate(0,-60);const ym=Math.max(...T.kp.map(p=>p[1])),sq=ym>900?300/(ym-500):1;groundBands(th,0,T.fin,1200,x=>500+(hk(T.kp,x)-500)*sq,c,T.fin/90)})}
 $('#tgrid').addEventListener('click',e=>{const b=e.target.closest('.tcard');if(!b)return;const i=+b.dataset.i;if(!unlocked(i)){sfx.nope();b.animate([{transform:'translateX(-8px)'},{transform:'translateX(8px)'},{transform:'none'}],{duration:250});return}startTrack(i)});
 function startTrack(i){TI=i;if(i===4){const th=['desert','canyon','snow','night'][Math.random()*4|0];TRK=genTrack({theme:th,seed:Date.now()%1e9,recipe:null})}else TRK=TRACKS[i];go('track')}
 
@@ -375,7 +380,7 @@ function updTrack(dt){
   if(pmv!==hud.pm){hud.pm=pmv;const pm=$('#pm');if(pm)pm.style.left=pmv+'%'}if(fv!==hud.fuel){hud.fuel=fv;$('#fuel i').style.width=fv+'%'}}}
 const hud={pm:-1,fuel:-1};
 function drawTrack(t){
- const th=TRK.theme,s=Math.min(H/900,W/1150),vw=W/s,vh=H/s,ty=(vh-900)/2-(R.camY-140)*.08;
+ const th=TRK.theme,s=Math.min(H/900,W/1150),vw=W/s,vh=H/s,ty=(vh-900)/2-Math.max(-80,Math.min(80,(R.camY-140)*.08));
  g.setTransform(DPR*s,0,0,DPR*s,0,DPR*s*ty);backdrop(th,0,vw,-ty,vh-ty,R.camX,t);
  g.setTransform(DPR*s,0,0,DPR*s,-R.camX*s*DPR,-R.camY*s*DPR);const x0=R.camX-20,x1=R.camX+vw+20,kp=TRK.kp;
  groundBands(th,x0,x1,R.camY+vh+50,h);
