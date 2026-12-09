@@ -158,11 +158,11 @@ const WORLDS=[
  {id:'snow',theme:'snow',seed:37,recipe:['rollers','kicker','hills','pad','gap','crates','mega','tramp','rollers','step','kicker']},
  {id:'night',theme:'night',seed:51,recipe:['pad','mega','gap','tramp','crates','kicker','step','pad','gap','mega','hills','mega']},
  {id:'surprise',theme:'desert',seed:0,recipe:null},
- {id:'megapark',theme:'mega',seed:77,bonus:1,recipe:['dropin','giant','pad','mega','dropin','giant','tramp','crates','dropin','giant','hills','dropin','giant']}];
+ {id:'megapark',theme:'mega',seed:77,bonus:1,recipe:['dropin','giant','pad','mega','dropin','loop','giant','tramp','crates','dropin','giant','hills','dropin','loop','giant']}];
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 function hk(kp,x){if(x<=0)return kp[0][1];let lo=1,hi=kp.length-1;if(x>=kp[hi][0])return kp[hi][1];while(lo<hi){const m=(lo+hi)>>1;if(kp[m][0]>x)hi=m;else lo=m+1}const[a,y0]=kp[lo-1],[b,y1,md]=kp[lo],u=(x-a)/(b-a);return md==='q'?y0+(y1-y0)*u*u:md==='l'?y0+(y1-y0)*u:y0+(y1-y0)*(1-Math.cos(PI*u))/2}
 function genTrack(w){
- const rn=rng(w.seed),kp=[[0,700]],T={kp,cp:[120],lips:[],pits:[],crates:[],pads:[],tramps:[],coins:[],theme:THEMES[w.theme],noCoin:[]};let x=0,y=700;
+ const rn=rng(w.seed),kp=[[0,700]],T={kp,cp:[120],lips:[],pits:[],crates:[],pads:[],tramps:[],loops:[],coins:[],theme:THEMES[w.theme],noCoin:[]};let x=0,y=700;
  const P=(dx,dy,m='c')=>{x+=dx;y+=dy;kp.push([x,y,m])},kick=(len,r)=>{P(len,-r,'q');T.lips.push([x,y])};
  const S={
   flat:()=>P(500+rn()*300,0),
@@ -174,6 +174,8 @@ function genTrack(w){
   step:()=>{const r=130+rn()*30,w2=170;P(400,0);kick(320,r);const ry=y;P(2,520,'l');P(w2,0,'l');T.pits.push([x-w2-2,x+2,ry]);P(2,-560,'l');P(300,0);P(500,r+40);T.noCoin.push([x-w2-900,x]);P(200,0)},
   tramp:()=>{P(250,0);T.tramps.push({x:x+130,k:0});P(260,0);P(700,0);T.noCoin.push([x-900,x])},
   pad:()=>{P(200,0);T.pads.push({x:x+110});P(320,0)},
+  loop:()=>{T.pads.push({x:x+100});P(420,0);const L={x:x+380,y,r:200};T.loops.push(L);P(820,0);T.noCoin.push([L.x-320,L.x+320]);
+   for(let i=1;i<12;i++){const a=i/12*2*PI;T.coins.push({x:L.x+Math.sin(a)*(L.r-75),y:L.y-L.r+Math.cos(a)*(L.r-75)})}},
   dropin:()=>{P(250,0);P(1000,520)},
   giant:()=>{T.pads.push({x:x+120});P(380,0);kick(850,440);const[lx,ly]=T.lips.pop();P(2,380,'l');P(2300,560);T.noCoin.push([x-3200,x]);
    for(let i=1;i<=11;i++)T.coins.push({x:lx+i*150,y:ly-70-Math.sin(i/12*PI)*330});P(400,0)},
@@ -306,8 +308,12 @@ function carSpec(c){const p=phys(c),T=VT[c.type];return{type:c.type,r:p.r,wb:T.w
 function updTries(){$('#tries').innerHTML=[0,1,2].map(i=>`<span class="${i<R.tries?'x':''}"></span>`).join('')}
 function buildProg(){hud.pm=hud.fuel=-1;$('#prog').innerHTML=TRK.cp.slice(1).map(x=>`<b style="left:${x/TRK.fin*100}%"></b>`).join('')+'<b class="fin" style="left:calc(100% - 6px)"></b><em id="pm"></em>'}
 function syncR(){const ch=R.car.chassis,p=fromP(ch.getPosition()),a=ch.getAngle(),v=ch.getLinearVelocity();R.x=p.x;R.y=p.y;R.ang=-a;R.vx=v.x*S;R.vy=-v.y*S;R.s=(v.x*Math.cos(a)+v.y*Math.sin(a))*S}
-function spawn(){destroyCar(R.world,R.car);const x=TRK.cp[R.cp];R.car=createCar(R.world,R.spec,x,h(x),slope(x));Object.assign(R,{state:'drive',air:0,spin:0,fuel:1,hit:null,crateHit:null,stuck:0,gr:true,acc:0});syncR();TRK.pads.forEach(p=>p.used=false);resetCrates(TRK,x+1);updTries()}
+function spawn(){destroyCar(R.world,R.car);const x=TRK.cp[R.cp];R.car=createCar(R.world,R.spec,x,h(x),slope(x));Object.assign(R,{loopL:null,loopPh:0,state:'drive',air:0,spin:0,fuel:1,hit:null,crateHit:null,stuck:0,gr:true,acc:0});syncR();TRK.pads.forEach(p=>p.used=false);resetCrates(TRK,x+1);updTries()}
 function resetRun(){R.ph=phys(st.cfg);R.spec=carSpec(st.cfg);R.world=createWorld(TRK,h);R.car=null;
+ R.world.on('pre-solve',ct=>{const fa=ct.getFixtureA(),fb=ct.getFixtureB(),lp=fa.getUserData()==='loop'?fa:fb.getUserData()==='loop'?fb:null;if(!lp)return;
+  const L=R.loopL;if(!L||R.loopPh!==1||lp!==L.fix||(lp===fa?fb:fa).getUserData()!=='wheel'){ct.setEnabled(false);return}
+  const p=fromP((lp===fa?fb:fa).getBody().getPosition()),dx=p.x-L.x,above=p.y<L.y-L.r;
+  if(!(above||(R.loopA<PI?dx>=0:dx<=0)))ct.setEnabled(false)});
  R.world.on('begin-contact',ct=>{const a=ct.getFixtureA(),b=ct.getFixtureB(),ua=a.getUserData(),ub=b.getUserData();
   if(ua==='head'&&ub==='ground'||ub==='head'&&ua==='ground')R.hit='head';
   const cr=ua==='crate'?a:ub==='crate'?b:null,other=cr===a?ub:ua;
@@ -364,6 +370,14 @@ function updTrack(dt){
    if(R.trampCd<=0)for(const tp of TRK.tramps)if(Math.abs(R.x-tp.x)<80){allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(Math.max(v.x,420/S),1350/S))});tp.k=1;R.trampCd=.7;sfx.boing()}
    for(const p of TRK.pads)if(!p.used&&Math.abs(R.x-p.x)<90){p.used=true;sfx.zoom();const a2=ch.getAngle(),k=520/S;allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(v.x+Math.cos(a2)*k,v.y+Math.sin(a2)*k))});for(let i=0;i<14;i++)P.push({x:R.x,y:R.y-10,vx:-200-Math.random()*300,vy:-Math.random()*200,life:.6,col:'#ffd23f',s:8})}
    if(keys.gas&&Math.abs(R.s)>60&&Math.random()<.6){const wp=fromP(car.wheels[0].getPosition());P.push({x:wp.x-20,y:wp.y+R.spec.r-4,vx:-R.s*.25+(Math.random()-.5)*80,vy:-Math.random()*220,gr:900,life:.7,col:TRK.theme.bands[Math.random()*3|0],s:6+Math.random()*6})}}
+  // Loop-the-loop: enter at the bottom going right, go all the way round, come out the other side.
+  for(const L of TRK.loops){const th=Math.atan2(L.y-L.r-R.y,R.x-L.x);
+   if(R.loopL===L){if(R.loopPh===1){R.loopA+=wrap(th-R.loopTh);R.loopTh=th;if(touch){R.loopOff=0;if(Math.abs(R.loopA-PI)<.6)R.loopTop=true}else R.loopOff=(R.loopOff||0)+dt;
+     if(R.loopA>2*PI-.35&&touch){R.loopPh=2;if(R.loopTop){R.combo++;R.earned+=10;addCoins(10);sfx.trick(2);toast(IC.redo+'<span>Loop! +10</span>')}}
+     else if(R.loopOff>.3||R.loopA<-.4||Math.abs(R.x-L.x)>L.r+150){R.loopL=null;R.loopPh=0}}
+    else if(Math.abs(R.x-L.x)>L.r+60){R.loopL=null;R.loopPh=0}}
+   else if(!R.loopL&&R.px<L.x&&R.x>=L.x&&R.vx>0&&R.y>L.y-L.r){R.loopL=L;R.loopPh=1;R.loopA=0;R.loopTh=th;R.loopTop=false;R.loopOff=0}}
+  R.px=R.x;
   // Never stuck: holding gas but not moving (beached on something) -> a little hop forward.
   if(touch&&keys.gas&&Math.hypot(R.vx,R.vy)<30){if((R.wedged=(R.wedged||0)+dt)>1.5){R.wedged=0;sfx.boing();allBodies(bd=>{const v=bd.getLinearVelocity();bd.setLinearVelocity(pl.Vec2(v.x+260/S,v.y+520/S))});ch.setAngularVelocity(0)}}else R.wedged=0;
   // Crash only when the driver's helmet hits the ground, or the car is stuck upside down.
@@ -388,6 +402,8 @@ function drawTrack(t){
  for(let i=1;i<kp.length;i++)if(kp[i][2]==='q'&&kp[i][0]>x0&&kp[i-1][0]<x1){const a=kp[i-1][0],b=kp[i][0],mega=b-a>600;g.fillStyle=mega?'#e2463b':th.ramp;g.beginPath();for(let x=a+120;x<=b;x+=8)g.lineTo(x,h(x)-2);for(let x=b;x>=a+120;x-=8)g.lineTo(x,h(x)+22);g.closePath();if(th.night){g.save();g.strokeStyle=th.ramp;g.globalAlpha=.25;g.lineWidth=16;g.lineJoin='round';g.stroke();g.restore()}g.fill();
   g.fillStyle=mega?'#fff':'rgba(0,0,0,.25)';for(let x=a+160;x<b-10;x+=50){g.beginPath();g.moveTo(x,h(x)+2);g.lineTo(x+16,h(x+16)+10);g.lineTo(x,h(x)+18);g.lineTo(x+8,h(x+8)+10);g.closePath();g.fill()}
   g.fillStyle='#5a3a22';for(let x=a+250;x<b;x+=110)g.fillRect(x-4,h(x)+20,8,kp[i-1][1]-h(x))}
+ for(const L of TRK.loops)if(L.x+L.r+60>x0&&L.x-L.r-60<x1){const cy=L.y-L.r,a0=PI/2+.3,a1=PI/2+2*PI-.3;g.fillStyle='#3b3f45';g.fillRect(L.x-L.r-40,cy,14,L.r+20);g.fillRect(L.x+L.r+26,cy,14,L.r+20);
+  g.lineWidth=28;g.strokeStyle='#e2463b';g.beginPath();g.arc(L.x,cy,L.r+14,a0,a1);g.stroke();g.lineWidth=8;g.strokeStyle='#fff';g.setLineDash([34,30]);g.beginPath();g.arc(L.x,cy,L.r+14,a0,a1);g.stroke();g.setLineDash([]);g.lineWidth=4;g.strokeStyle='#ffd23f';g.beginPath();g.arc(L.x,cy,L.r+1,a0,a1);g.stroke()}
  for(const p of TRK.pads)if(p.x>x0-100&&p.x<x1+100){const y=h(p.x);g.fillStyle='#2b2f35';g.fillRect(p.x-90,y-6,180,10);for(let i=0;i<4;i++){g.fillStyle=p.used?'#777':`hsl(${45+((t*400+i*60)%60)},100%,55%)`;g.beginPath();const ax=p.x-70+i*42;g.moveTo(ax,y-5);g.lineTo(ax+18,y);g.lineTo(ax,y+4);g.lineTo(ax+8,y);g.closePath();g.fill()}}
  for(const tp of TRK.tramps)if(tp.x>x0-100&&tp.x<x1+100){const y=h(tp.x),k=tp.k*14;g.fillStyle='#e2463b';g.fillRect(tp.x-70,y-30,10,30);g.fillRect(tp.x+60,y-30,10,30);g.strokeStyle='#2a9df4';g.lineWidth=8;g.beginPath();g.moveTo(tp.x-66,y-30);g.quadraticCurveTo(tp.x,y-30+k*2,tp.x+66,y-30);g.stroke();g.fillStyle='#ffd23f';g.fillRect(tp.x-74,y-36,18,8);g.fillRect(tp.x+56,y-36,18,8)}
  for(const c of TRK.crates)for(const bd of c.bodies||[]){if(!bd.isActive())continue;const p=fromP(bd.getPosition());if(p.x<x0-80||p.x>x1+80)continue;g.save();g.translate(p.x,p.y);g.rotate(-bd.getAngle());g.fillStyle='#c8873e';g.fillRect(-27,-27,54,54);g.strokeStyle='#8a5a2b';g.lineWidth=5;g.strokeRect(-25,-25,50,50);g.beginPath();g.moveTo(-25,-25);g.lineTo(25,25);g.stroke();g.restore()}

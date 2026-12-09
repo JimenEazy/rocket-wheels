@@ -102,7 +102,7 @@ Stars: 3 for 0–1 crashes, 2 for 2–4, 1 for more.
 - Parent screen: reset save, reading mode, difficulty.
 
 ### Bonus maps
-- ✅ Mega Park (gold card with a flame, always open): sunset stunt park with downhill drop-ins, giant ramps with long downhill landings, boost pads and a coin trail through each jump.
+- ✅ Mega Park (gold card with a flame, always open): sunset stunt park with downhill drop-ins, giant ramps with long downhill landings, boost pads and a coin trail through each jump. Two loop-the-loops (+10 coins each): only the wheels touch the ring, and only the part ahead of the car is solid; letting go of gas inside drops the car off safely.
 
 ## Notes from watching him play
 

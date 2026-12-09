@@ -37,6 +37,12 @@ export function createWorld(track, h) {
       c.bodies.push(b);
     }
   }
+  // loop-the-loops: a ring the car only touches while it is going round (see game.js pre-solve)
+  for (const L of track.loops || []) {
+    const pts = [];
+    for (let i = 0; i < 72; i++) { const a = i / 72 * 2 * Math.PI; pts.push(toP(L.x + Math.sin(a) * L.r, L.y - L.r + Math.cos(a) * L.r)); }
+    L.fix = ground.createFixture(pl.Chain(pts, true), { friction: 0.9, userData: 'loop' });
+  }
   return world;
 }
 
@@ -119,7 +125,7 @@ export function breakCar(world, car) {
 export const wheelTouching = (w) => {
   for (let ce = w.getContactList(); ce; ce = ce.next) {
     const c = ce.contact;
-    if (c.isTouching() && !c.getFixtureA().isSensor() && !c.getFixtureB().isSensor()) return true;
+    if (c.isTouching() && c.isEnabled() && !c.getFixtureA().isSensor() && !c.getFixtureB().isSensor()) return true;
   }
   return false;
 };
